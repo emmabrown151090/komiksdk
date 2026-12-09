@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d12" />
+  <title>Modern Comic Reader</title>
+  <style>
+    :root {
+      --bg-color: #0b0d12;
+      --surface-glass: rgba(22, 26, 35, 0.78);
+      --border-glass: rgba(255, 255, 255, 0.12);
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
+    .header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 60px;
+      padding: 0 20px;
+      padding-top: env(safe-area-inset-top, 0);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-glass);
+      z-index: 30;
+      transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+
+    .header.hidden {
+      transform: translateY(-100%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.5px;
+    }
+
+    .comic-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-glass);
+      color: var(--text-main);
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .icon-btn.active {
+      background: rgba(99, 102, 241, 0.25);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+
+    /* Stage */
+    .stage {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      touch-action: pan-y;
+    }
+
+    .slider-track {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .slide {
+      flex: 0 0 100%;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 68px 16px 84px;
+      position: relative;
+    }
+
+    .slide img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 10px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      transition: opacity 0.25s ease;
+      background: #141821;
+      opacity: 0;
+    }
+
+    .slide img.loaded {
+      opacity: 1;
+    }
+
+    /* Nav arrows */
+    .nav-arrow {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--surface-glass);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-glass);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 25;
+      transition: all 0.2s ease;
+    }
+
+    .nav-arrow:hover:not(:disabled) {
+      background: var(--accent);
+      border-color: var(--accent);
+      transform: translateY(-50%) scale(1.06);
+    }
+
+    .nav-arrow:disabled {
+      opacity: 0.25;
+      cursor: not-allowed;
+    }
+
+    .nav-prev { left: 18px; }
+    .nav-next { right: 18px; }
+
+    @media (max-width: 768px) {
+      .nav-arrow { display: none; }
+      .slide { padding: 62px 8px 78px; }
+    }
+
+    /* Footer Dock */
+    .footer-dock {
+      position: fixed;
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92vw, 520px);
+      padding: 10px 18px;
+      border-radius: 16px;
+      background: var(--surface-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 30;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+
+    .footer-dock.hidden {
+      transform: translate(-50%, 140%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .dock-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .page-counter {
+      color: var(--text-main);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    /* Loader */
+    .loader {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border: 3px solid rgba(255, 255, 255, 0.15);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      z-index: 1;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Progress line di atas */
+    .progress-line {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+      z-index: 40;
+      transition: width 0.3s ease;
+      box-shadow: 0 0 8px rgba(99, 102, 241, 0.6);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: var(--surface-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      color: var(--text-main);
+      z-index: 35;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s, transform 0.25s;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="progress-line" id="progressLine" style="width:0%"></div>
+
+  <header class="header" id="header">
+    <div class="title-group">
+      <span class="badge">KOMIK</span>
+      <span class="comic-title">Digital Comic Reader</span>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn active" id="soundToggle" title="Suara Geser" aria-label="Toggle Sound">
+        <svg id="iconSoundOn" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="iconSoundOff" style="display:none;" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+      <button class="icon-btn" id="fullscreenBtn" title="Layar Penuh" aria-label="Fullscreen">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <button class="nav-arrow nav-prev" id="prevBtn" aria-label="Halaman Sebelumnya">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+    </button>
+
+    <div class="slider-track" id="sliderTrack"></div>
+
+    <button class="nav-arrow nav-next" id="nextBtn" aria-label="Halaman Berikutnya">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="9 18 15 12 9 6"></polyline>
+      </svg>
+    </button>
+  </main>
+
+  <footer class="footer-dock" id="footerDock">
+    <div class="dock-top">
+      <span id="hintText">Geser layar / gunakan panah</span>
+      <span class="page-counter" id="pageCounter">1 / 31</span>
+    </div>
+    <input type="range" id="pageSlider" min="0" max="30" value="0" />
+  </footer>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const imageUrls = [
+      "https://drive.google.com/thumbnail?id=1R2HUdMzQbEHtaslRJKx0fJzpxCEjvHOI&sz=w1200",
+      "https://drive.google.com/thumbnail?id=10wMy4e_AjxzltBNT8cJCRzWoxuTKqkJ-&sz=w1200",
+      "https://drive.google.com/thumbnail?id=10EWrIgmn9cs6xQxKK_pXx5Y4qZLe4COv&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1ESEBpdN7CN9zkSbC3qzM0VV1BiCCn97x&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1KukmDvz7JT6TBzqZ_ORwdS7U691au11c&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1rOlf6GcSpgDd714jZzV--6cWX6RHP4Om&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1TluAHIXrZd8qbSPy6Zg8NmO93UGy2qTO&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1XuzIw-EU4Eg7359wwN8hy7w7vBDyNvcK&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1pPd_TOIhqcy9yLlrqCwx3rF3UY_KRgea&sz=w1200",
+      "https://drive.google.com/thumbnail?id=11vgBOze7njXuU5Jre_fadcPM8JMf6ETV&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1EzTYTxmZPVuzNyLqBeVYeQhVXYwsv1BN&sz=w1200",
+      "https://drive.google.com/thumbnail?id=11JFaN_ZR0suhtS9MIUOoB9Sf1GvU7hCc&sz=w1200",
+      "https://drive.google.com/thumbnail?id=12y74cvPmKHGDH-WsTmH_VQFA2VKuTro1&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1Dk2DeBvgsoakVc6RWbblxQaqrm1rfi6N&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1D8vCHjC67rYIL73qarKctQpU6pVqk8cu&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1xq4GZH30n5AlQzSYdpMXleC9sfYIGmu6&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1Zlf5YyOJT6riuK_Taa6i-tfHY8wsYuQg&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1T2oc6CewajsgAAqfQDUWLyGIP4uG1iH8&sz=w1200",
+      "https://drive.google.com/thumbnail?id=12oV1nTXG8-vezMJW0YBpiQaEF15sm-VD&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1pktTBjnYePOTSIpDDXw-SmOOldB-Npf2&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1fNlUVimMtEiyYSEOtvjZI5Av7SzMKpzz&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1UHsWgHGuvOGtziLi1p-wLh0AwiiGoJcO&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1JR_kgzyVXEYuIn6ZnSTM881QypA3E7Hz&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1irIB3geAS3MqJ6vad-mCSvbTc5XuX47r&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1a32k2EnXBIL-nLe82ShSH2QKcWGEu4zJ&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1b03SKatUfgOLe9wBqZxwVXxaV84em6V5&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1Yv4zQsXeGSGodtGNBKQLSOipKQiMBFb0&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1j9lQKnXClpJGZ6mBGDibQKJZqui8dPlh&sz=w1200",
+      "https://drive.google.com/thumbnail?id=158yJgOMu1ziAMyuOEqC0TWFgSLjkQHwR&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1c0rGlt0D9uHEjU9Zyg71Jrt93KzoyK7p&sz=w1200",
+      "https://drive.google.com/thumbnail?id=1wBOZq51-pj97JeO7pBrAAARfiOzpjuJR&sz=w1200"
+    ];
+
+    const TOTAL = imageUrls.length;
+    const sliderTrack = document.getElementById("sliderTrack");
+    const pageCounter = document.getElementById("pageCounter");
+    const pageSlider = document.getElementById("pageSlider");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const soundToggle = document.getElementById("soundToggle");
+    const iconSoundOn = document.getElementById("iconSoundOn");
+    const iconSoundOff = document.getElementById("iconSoundOff");
+    const fullscreenBtn = document.getElementById("fullscreenBtn");
+    const header = document.getElementById("header");
+    const footerDock = document.getElementById("footerDock");
+    const stage = document.getElementById("stage");
+    const progressLine = document.getElementById("progressLine");
+    const toast = document.getElementById("toast");
+
+    let currentIndex = 0;
+    let soundEnabled = true;
+    let audioCtx = null;
+    const loaded = new Set();
+    const slideEls = [];
+
+    // ---- Audio ----
+    function playSwipeSound(direction = 1) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const duration = 0.16;
+        const bufferSize = audioCtx.sampleRate * duration;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          const t = i / bufferSize;
+          const envelope = Math.sin(t * Math.PI) * (1 - t * 0.4);
+          data[i] = (Math.random() * 2 - 1) * envelope;
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(direction > 0 ? 900 : 1200, audioCtx.currentTime);
+        filter.frequency.exponentialRampToValueAtTime(direction > 0 ? 1800 : 800, audioCtx.currentTime + duration);
+        filter.Q.value = 1.6;
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        noise.start();
+      } catch (e) {}
+    }
+
+    // ---- Toast ----
+    let toastTimer = null;
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1200);
+    }
+
+    // ---- Lazy load per slide ----
+    function loadSlide(idx) {
+      if (idx < 0 || idx >= TOTAL || loaded.has(idx)) return;
+      const img = slideEls[idx]?.querySelector("img");
+      if (!img || img.src) return;
+      img.src = imageUrls[idx];
+      loaded.add(idx);
+    }
+
+    function preloadAround(idx) {
+      loadSlide(idx);
+      loadSlide(idx + 1);
+      loadSlide(idx + 2);
+      loadSlide(idx - 1);
+    }
+
+    // ---- Build slides (tanpa src dulu) ----
+    function initSlides() {
+      pageSlider.max = TOTAL - 1;
+      imageUrls.forEach((_, idx) => {
+        const slide = document.createElement("div");
+        slide.className = "slide";
+
+        const loader = document.createElement("div");
+        loader.className = "loader";
+
+        const img = document.createElement("img");
+        img.alt = `Halaman ${idx + 1}`;
+        img.decoding = "async";
+        img.draggable = false;
+
+        img.onload = () => {
+          img.classList.add("loaded");
+          loader.remove();
+        };
+        img.onerror = () => {
+          loader.remove();
+          img.alt = `Gagal memuat halaman ${idx + 1}`;
+          img.style.minHeight = "200px";
+          img.style.background = "#141821";
+          img.classList.add("loaded");
+        };
+
+        slide.appendChild(loader);
+        slide.appendChild(img);
+        sliderTrack.appendChild(slide);
+        slideEls.push(slide);
+      });
+
+      preloadAround(0);
+      updateUI(false);
+    }
+
+    function goToSlide(index, playSound = true) {
+      const clamped = Math.max(0, Math.min(TOTAL - 1, index));
+      if (clamped === currentIndex) return;
+      const direction = clamped > currentIndex ? 1 : -1;
+      currentIndex = clamped;
+      preloadAround(currentIndex);
+      updateUI(playSound, direction);
+    }
+
+    function updateUI(playSound = true, direction = 1) {
+      sliderTrack.style.transform = `translateX(-${currentIndex * 100}%)`;
+      pageCounter.textContent = `${currentIndex + 1} / ${TOTAL}`;
+      pageSlider.value = currentIndex;
+      prevBtn.disabled = currentIndex === 0;
+      nextBtn.disabled = currentIndex === TOTAL - 1;
+      progressLine.style.width = `${((currentIndex + 1) / TOTAL) * 100}%`;
+
+      if (playSound) playSwipeSound(direction);
+    }
+
+    // ---- Controls ----
+    prevBtn.addEventListener("click", (e) => { e.stopPropagation(); goToSlide(currentIndex - 1); });
+    nextBtn.addEventListener("click", (e) => { e.stopPropagation(); goToSlide(currentIndex + 1); });
+    pageSlider.addEventListener("input", (e) => goToSlide(parseInt(e.target.value, 10), true));
+
+    soundToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      soundEnabled = !soundEnabled;
+      soundToggle.classList.toggle("active", soundEnabled);
+      iconSoundOn.style.display = soundEnabled ? "block" : "none";
+      iconSoundOff.style.display = soundEnabled ? "none" : "block";
+      if (soundEnabled) playSwipeSound(1);
+      showToast(soundEnabled ? "Suara aktif" : "Suara nonaktif");
+    });
+
+    fullscreenBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); goToSlide(currentIndex + 1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); goToSlide(currentIndex - 1); }
+      else if (e.key === "f" || e.key === "F") fullscreenBtn.click();
+    });
+
+    // ---- Touch: swipe + tap ----
+    let touchStartX = 0, touchStartY = 0, touchStartTime = 0;
+    let isDragging = false;
+    let didSwipe = false;
+
+    stage.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchStartTime = Date.now();
+      isDragging = true;
+      didSwipe = false;
+      sliderTrack.style.transition = "none";
+    }, { passive: true });
+
+    stage.addEventListener("touchmove", (e) => {
+      if (!isDragging || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - touchStartX;
+      const dy = e.touches[0].clientY - touchStartY;
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 5) {
+        didSwipe = true;
+        let offsetPercent = (dx / window.innerWidth) * 100;
+        // Clamp: jangan geser keluar di ujung
+        if (currentIndex === 0 && dx > 0) offsetPercent *= 0.3;
+        if (currentIndex === TOTAL - 1 && dx < 0) offsetPercent *= 0.3;
+        sliderTrack.style.transform = `translateX(${-currentIndex * 100 + offsetPercent}%)`;
+      }
+    }, { passive: true });
+
+    stage.addEventListener("touchend", (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      sliderTrack.style.transition = "transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)";
+
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      const dt = Date.now() - touchStartTime;
+
+      if (didSwipe && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+        if (dx < 0) goToSlide(currentIndex + 1);
+        else goToSlide(currentIndex - 1);
+      } else {
+        // Snap balik
+        sliderTrack.style.transform = `translateX(-${currentIndex * 100}%)`;
+        // Tap (bukan swipe, durasi pendek, gerakan kecil) → toggle HUD
+        if (!didSwipe && Math.abs(dx) < 10 && Math.abs(dy) < 10 && dt < 300) {
+          toggleHUD();
+        }
+      }
+    });
+
+    // Desktop click → toggle HUD (hanya kalau bukan tombol)
+    stage.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      if (e.target.tagName === "IMG" || e.target.classList.contains("slide") || e.target === stage) {
+        toggleHUD();
+      }
+    });
+
+    function toggleHUD() {
+      const isHidden = header.classList.toggle("hidden");
+      footerDock.classList.toggle("hidden", isHidden);
+      showToast(isHidden ? "UI disembunyikan · tap untuk tampilkan" : "UI ditampilkan");
+    }
+
+    // ---- Init ----
+    initSlides();
+  </script>
+</body>
+</html>
